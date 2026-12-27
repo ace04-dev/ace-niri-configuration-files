@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+<action>
+	<icon>utilities-terminal</icon>
+	<name>Open Terminal Here</name>
+	<submenu></submenu>
+	<unique-id>1788015230898562-1</unique-id>
+	<command>kitty</command>
+	<description>Example for a custom action</description>
+	<range></range>
+	<patterns>*</patterns>
+	<startup-notify/>
+	<directories/>
+</action>
+<action>
+	<icon></icon>
+	<name>Create Zip</name>
+	<submenu></submenu>
+	<unique-id>1790414559326361-1</unique-id>
+	<command>zip -r &quot;%n.zip&quot; &quot;%f&quot;</command>
+	<description>Compress selected folder into a ZIP archive</description>
+	<range>*</range>
+	<patterns>*</patterns>
+	<directories/>
+	<other-files/>
+</action>
+<action>
+	<icon>preferences-desktop-wallpaper</icon>
+	<name>Set as SwayBG Wallpaper</name>
+	<submenu></submenu>
+	<unique-id>1790414559326362-1</unique-id>
+	<command>/home/ace-dev/.local/bin/swaybg-start %f</command>
+	<description>Set selected image as desktop wallpaper</description>
+	<range>*</range>
+	<patterns>*</patterns>
+	<image-files/>
+</action>
+</actions>

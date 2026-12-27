@@ -7,6 +7,10 @@ set -euo pipefail
 PACKAGES=(
     # Wayland compositor & desktop shell
     niri
+    sddm
+    qt5-graphicaleffects
+    qt5-quickcontrols2
+    qt5-svg
     quickshell
     Waybar
     SwayNotificationCenter
@@ -17,6 +21,7 @@ PACKAGES=(
     kitty
     zsh
     Thunar
+    zip
     fastfetch
     cava
     tty-clock
