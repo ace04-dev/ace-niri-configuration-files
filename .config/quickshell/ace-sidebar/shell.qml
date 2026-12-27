@@ -1,5 +1,6 @@
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Notifications
 import Quickshell.Wayland
 import QtQuick
 
@@ -42,6 +43,9 @@ Scope {
     property string loadText: "Reading load..."
     property bool nightLightEnabled: false
     property bool dndEnabled: false
+    property bool notificationsOpen: false
+    readonly property int notificationCount: notificationServer.trackedNotifications.values.length
+    property var popupNotifications: []
     property bool powerOpen: false
     property string powerTargetOutput: ""
     property int powerSelectedIndex: 0
@@ -81,7 +85,12 @@ Scope {
             break
         case "swaybg": swaybgProcess.running = true; break
         case "night": nightLightToggle.running = true; break
-        case "dnd": dndToggle.running = true; break
+        case "dnd":
+            dndEnabled = !dndEnabled
+            if (dndEnabled) {
+                popupNotifications = []
+            }
+            break
         case "power":
             powerTargetOutput = output
             powerConfirmMode = 0
@@ -117,11 +126,56 @@ Scope {
         }
     }
 
-    function updateIdleQuit(): void {
-        if (!isOpen && !powerOpen && !osdOpen)
-            idleQuitTimer.restart()
-        else
-            idleQuitTimer.stop()
+    function showPopup(notification): void {
+        const list = popupNotifications.slice()
+        list.unshift(notification)
+        if (list.length > 4) {
+            list.length = 4
+        }
+        popupNotifications = list
+        if (notification.urgency !== NotificationUrgency.Critical) {
+            popupExpireTimer.restart()
+        }
+    }
+
+    function removePopup(notification): void {
+        popupNotifications = popupNotifications.filter(n => n !== notification)
+    }
+
+    function clearAllNotifications(): void {
+        const list = notificationServer.trackedNotifications.values.slice()
+        for (let i = 0; i < list.length; i++) {
+            list[i].dismiss()
+        }
+        popupNotifications = []
+    }
+
+    NotificationServer {
+        id: notificationServer
+        keepOnReload: true
+        actionsSupported: true
+        bodySupported: true
+        bodyMarkupSupported: false
+        persistenceSupported: true
+
+        onNotification: notification => {
+            notification.tracked = true
+            notification.closed.connect(() => root.removePopup(notification))
+            if (!root.dndEnabled) {
+                root.showPopup(notification)
+            }
+        }
+    }
+
+    Timer {
+        id: popupExpireTimer
+        interval: 5000
+        repeat: false
+        onTriggered: {
+            root.popupNotifications = root.popupNotifications.filter(
+                n => n.urgency === NotificationUrgency.Critical
+            )
+        }
     }
 
     Timer {
@@ -130,17 +184,6 @@ Scope {
         repeat: false
         onTriggered: {
             root.osdOpen = false
-            root.updateIdleQuit()
-        }
-    }
-
-    Timer {
-        id: idleQuitTimer
-        interval: 500
-        repeat: false
-        onTriggered: {
-            if (!root.isOpen && !root.displayOpen && !root.powerOpen && !root.osdOpen)
-                Qt.quit()
         }
     }
 
@@ -148,18 +191,20 @@ Scope {
         target: root
 
         function onIsOpenChanged() {
-            root.updateIdleQuit()
-        }
-
-
-        function onPowerOpenChanged() {
-            root.updateIdleQuit()
+            if (root.isOpen) {
+                root.now = new Date()
+                memoryProcess.running = true
+                loadProcess.running = true
+                nightLightStatus.running = true
+            } else {
+                root.notificationsOpen = false
+            }
         }
     }
 
     Timer {
         interval: 1000
-        running: true
+        running: root.isOpen
         repeat: true
         onTriggered: root.now = new Date()
     }
@@ -184,7 +229,7 @@ Scope {
 
     Timer {
         interval: 5000
-        running: true
+        running: root.isOpen
         repeat: true
         onTriggered: {
             memoryProcess.running = true
@@ -224,23 +269,6 @@ Scope {
         running: true
         stdout: StdioCollector {
             onStreamFinished: root.nightLightEnabled = this.text.trim() === "on"
-        }
-    }
-
-    Process {
-        id: dndToggle
-        command: ["swaync-client", "--toggle-dnd"]
-        stdout: StdioCollector {
-            onStreamFinished: root.dndEnabled = this.text.trim() === "true"
-        }
-    }
-
-    Process {
-        id: dndStatus
-        command: ["swaync-client", "--get-dnd"]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: root.dndEnabled = this.text.trim() === "true"
         }
     }
 
@@ -618,7 +646,7 @@ Scope {
                     right: 10
                 }
 
-                implicitWidth: 430
+                implicitWidth: 830
                 color: "transparent"
                 focusable: root.isOpen && root.targetOutput === win.screen.name
                 exclusionMode: ExclusionMode.Ignore
@@ -631,12 +659,19 @@ Scope {
                 Rectangle {
                     id: panel
 
-                    width: 400
+                    property real slideOffset: root.isOpen && root.targetOutput === win.screen.name ? 0 : 1
+
+                    Behavior on slideOffset {
+                        NumberAnimation {
+                            duration: 360
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    width: root.notificationsOpen ? 800 : 400
                     height: win.height * 0.90
                     y: (win.height - height) / 2
-
-                    x: root.isOpen && root.targetOutput === win.screen.name
-                       ? 30 : 440
+                    x: (830 - width) + slideOffset * (width + 10)
 
                     radius: 7
                     color: "#141615"
@@ -644,18 +679,36 @@ Scope {
                     border.width: 1
                     clip: true
 
-                    Behavior on x {
+                    Behavior on width {
                         NumberAnimation {
-                            duration: 360
+                            duration: 280
                             easing.type: Easing.OutCubic
                         }
+                    }
+
+                    Rectangle {
+                        id: sidebarBackdrop
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: parent.right
+                        anchors.topMargin: 1
+                        anchors.bottomMargin: 1
+                        anchors.rightMargin: 1
+                        width: root.notificationsOpen ? 399 : 398
+                        radius: 6
+                        color: "#141615"
+                        z: 1
                     }
 
                     Flickable {
                         id: sidebarScroll
 
-                        anchors.fill: parent
+                        z: 2
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: parent.right
                         anchors.margins: 20
+                        width: 360
                         clip: true
                         contentWidth: width
                         contentHeight: contentColumn.implicitHeight
@@ -981,7 +1034,7 @@ Scope {
                                             { label: "Display", symbol: "▣", action: "display" },
                                             { label: "SwayBG", symbol: "◈", action: "swaybg" },
                                             { label: "Night Light", symbol: "☾", action: "night" },
-                                            { label: "Do Not Disturb", symbol: "◉", action: "dnd" },
+                                            { label: "Do Not Disturb", symbol: "󰂛", action: "dnd" },
                                             { label: "Power", symbol: "⏻", action: "power" }
                                         ]
 
@@ -1001,21 +1054,30 @@ Scope {
 
                                             Column {
                                                 anchors.centerIn: parent
+                                                width: parent.width - 8
                                                 spacing: 5
 
                                                 Text {
                                                     anchors.horizontalCenter: parent.horizontalCenter
-                                                    text: modelData.symbol
-                                                    color: "#dcd7ba"
+                                                    text: modelData.action === "dnd"
+                                                          ? (root.dndEnabled ? "󰂛" : "󰂚")
+                                                          : modelData.symbol
+                                                    color: modelData.action === "dnd" && root.dndEnabled
+                                                           ? "#98bb6c"
+                                                           : "#dcd7ba"
+                                                    font.family: "JetBrainsMono Nerd Font"
                                                     font.pixelSize: 18
                                                 }
 
                                                 Text {
                                                     anchors.horizontalCenter: parent.horizontalCenter
+                                                    width: parent.width
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    elide: Text.ElideRight
                                                     text: modelData.action === "night"
                                                           ? (root.nightLightEnabled ? "Night Light ON" : "Night Light")
                                                           : modelData.action === "dnd"
-                                                            ? (root.dndEnabled ? "DND ON" : "Do Not Disturb")
+                                                            ? ("Do Not Disturb (" + root.notificationCount + ")")
                                                             : modelData.label
                                                     color: "#dcd7ba"
                                                     font.pixelSize: 10
@@ -1024,13 +1086,20 @@ Scope {
 
                                             MouseArea {
                                                 anchors.fill: parent
+                                                acceptedButtons: Qt.LeftButton | Qt.RightButton
                                                 hoverEnabled: true
                                                 onEntered: parent.color = "#222b23"
                                                 onExited: parent.color =
                                                     ((modelData.action === "night" && root.nightLightEnabled) ||
                                                      (modelData.action === "dnd" && root.dndEnabled))
                                                     ? "#222b23" : "#1b1e1c"
-                                                onClicked: root.launchAction(modelData.action, win.screen.name)
+                                                onClicked: mouse => {
+                                                    if (mouse.button === Qt.RightButton && modelData.action === "dnd") {
+                                                        root.notificationsOpen = !root.notificationsOpen
+                                                    } else if (mouse.button === Qt.LeftButton) {
+                                                        root.launchAction(modelData.action, win.screen.name)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1050,6 +1119,339 @@ Scope {
                                 font.family: "JetBrainsMono Nerd Font"
                             }
                         }
+                    }
+
+                    Rectangle {
+                        id: notificationsDivider
+                        z: 0
+                        anchors.right: parent.right
+                        anchors.rightMargin: 400
+                        y: 20
+                        width: 1
+                        height: parent.height - 40
+                        color: "#2a2f2c"
+                        opacity: root.notificationsOpen ? 1 : 0
+
+                        Behavior on opacity {
+                            NumberAnimation { duration: root.notificationsOpen ? 180 : 60 }
+                        }
+                    }
+
+                    Item {
+                        id: notificationsPane
+                        z: 0
+                        x: 0
+                        y: 0
+                        width: 399
+                        height: parent.height
+                        opacity: root.notificationsOpen ? 1 : 0
+                        enabled: root.notificationsOpen
+
+                        Behavior on opacity {
+                            NumberAnimation { duration: root.notificationsOpen ? 180 : 60 }
+                        }
+
+                        Column {
+                            anchors.fill: parent
+                            anchors.margins: 20
+                            spacing: 12
+
+                            Row {
+                                width: parent.width
+                                height: 24
+
+                                Text {
+                                    width: parent.width - clearAllBtn.width - closeNotifsBtn.width - 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "NOTIFICATIONS (" + root.notificationCount + ")"
+                                    color: "#98bb6c"
+                                    font.pixelSize: 10
+                                    font.family: "JetBrainsMono Nerd Font"
+                                }
+
+                                Rectangle {
+                                    id: clearAllBtn
+                                    width: 74
+                                    height: 22
+                                    radius: 4
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: clearAllMouse.containsMouse && root.notificationCount > 0 ? "#222b23" : "#1b1e1c"
+                                    border.color: clearAllMouse.containsMouse && root.notificationCount > 0 ? "#98bb6c" : "#2a2f2c"
+                                    border.width: 1
+                                    opacity: root.notificationCount > 0 ? 1.0 : 0.45
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "Clear All"
+                                        color: "#dcd7ba"
+                                        font.pixelSize: 10
+                                    }
+
+                                    MouseArea {
+                                        id: clearAllMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: root.notificationCount > 0
+                                        onClicked: root.clearAllNotifications()
+                                    }
+                                }
+
+                                Item { width: 6; height: 1 }
+
+                                Rectangle {
+                                    id: closeNotifsBtn
+                                    width: 22
+                                    height: 22
+                                    radius: 4
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: closeNotifsMouse.containsMouse ? "#222b23" : "#1b1e1c"
+                                    border.color: closeNotifsMouse.containsMouse ? "#98bb6c" : "#2a2f2c"
+                                    border.width: 1
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "×"
+                                        color: "#dcd7ba"
+                                        font.pixelSize: 12
+                                    }
+
+                                    MouseArea {
+                                        id: closeNotifsMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onClicked: root.notificationsOpen = false
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: "#2a2f2c"
+                            }
+
+                            Item {
+                                width: parent.width
+                                height: parent.height - 49
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: root.notificationCount === 0
+                                    text: "No notifications"
+                                    color: "#8e9588"
+                                    font.pixelSize: 11
+                                    font.family: "JetBrainsMono Nerd Font"
+                                }
+
+                                ListView {
+                                    id: notificationsList
+                                    anchors.fill: parent
+                                    visible: root.notificationCount > 0
+                                    clip: true
+                                    spacing: 8
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    model: notificationServer.trackedNotifications
+
+                                    delegate: Rectangle {
+                                        required property var modelData
+
+                                        width: notificationsList.width
+                                        height: cardColumn.implicitHeight + 20
+                                        radius: 4
+                                        color: "#1b1e1c"
+                                        border.color: modelData.urgency === NotificationUrgency.Critical
+                                                      ? "#e46876" : "#2a2f2c"
+                                        border.width: 1
+
+                                        Column {
+                                            id: cardColumn
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.margins: 10
+                                            spacing: 4
+
+                                            Row {
+                                                width: parent.width
+                                                height: 16
+
+                                                Text {
+                                                    width: parent.width - 20
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: (modelData.appName || "Notification").toUpperCase()
+                                                    color: modelData.urgency === NotificationUrgency.Critical
+                                                           ? "#e46876" : "#98bb6c"
+                                                    font.pixelSize: 9
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    elide: Text.ElideRight
+                                                }
+
+                                                Text {
+                                                    width: 20
+                                                    horizontalAlignment: Text.AlignRight
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: "×"
+                                                    color: dismissMouse.containsMouse ? "#dcd7ba" : "#8e9588"
+                                                    font.pixelSize: 12
+
+                                                    MouseArea {
+                                                        id: dismissMouse
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        onClicked: modelData.dismiss()
+                                                    }
+                                                }
+                                            }
+
+                                            Text {
+                                                width: parent.width
+                                                visible: text.length > 0
+                                                text: modelData.summary || ""
+                                                color: "#dcd7ba"
+                                                font.pixelSize: 11
+                                                font.bold: true
+                                                wrapMode: Text.WordWrap
+                                            }
+
+                                            Text {
+                                                width: parent.width
+                                                visible: text.length > 0
+                                                text: modelData.body || ""
+                                                color: "#c8c093"
+                                                font.pixelSize: 10
+                                                wrapMode: Text.WordWrap
+                                                maximumLineCount: 4
+                                                elide: Text.ElideRight
+                                            }
+
+                                            Flow {
+                                                width: parent.width
+                                                spacing: 6
+                                                visible: modelData.actions && modelData.actions.length > 0
+
+                                                Repeater {
+                                                    model: modelData.actions
+
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        height: 20
+                                                        width: actionLabel.implicitWidth + 14
+                                                        radius: 3
+                                                        color: actionMouse.containsMouse ? "#222b23" : "#141615"
+                                                        border.color: actionMouse.containsMouse ? "#98bb6c" : "#2a2f2c"
+                                                        border.width: 1
+
+                                                        Text {
+                                                            id: actionLabel
+                                                            anchors.centerIn: parent
+                                                            text: modelData.text
+                                                            color: "#dcd7ba"
+                                                            font.pixelSize: 9
+                                                        }
+
+                                                        MouseArea {
+                                                            id: actionMouse
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            onClicked: modelData.invoke()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    PanelWindow {
+        id: toastWin
+
+        visible: !root.dndEnabled && root.popupNotifications.length > 0 && !root.isOpen
+
+        anchors {
+            top: true
+            right: true
+        }
+
+        margins {
+            top: 12
+            right: 12
+        }
+
+        implicitWidth: 340
+        implicitHeight: toastColumn.implicitHeight
+        color: "transparent"
+        exclusionMode: ExclusionMode.Ignore
+        exclusiveZone: 0
+
+        Column {
+            id: toastColumn
+            width: 340
+            spacing: 8
+
+            Repeater {
+                model: root.popupNotifications
+
+                delegate: Rectangle {
+                    required property var modelData
+
+                    width: 340
+                    height: toastCardCol.implicitHeight + 20
+                    radius: 6
+                    color: "#141615"
+                    border.color: modelData.urgency === NotificationUrgency.Critical
+                                  ? "#e46876" : "#76946a"
+                    border.width: 1
+
+                    Column {
+                        id: toastCardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 10
+                        spacing: 4
+
+                        Text {
+                            width: parent.width
+                            text: (modelData.appName || "Notification").toUpperCase()
+                            color: modelData.urgency === NotificationUrgency.Critical
+                                   ? "#e46876" : "#98bb6c"
+                            font.pixelSize: 9
+                            font.family: "JetBrainsMono Nerd Font"
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            width: parent.width
+                            visible: text.length > 0
+                            text: modelData.summary || ""
+                            color: "#dcd7ba"
+                            font.pixelSize: 11
+                            font.bold: true
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Text {
+                            width: parent.width
+                            visible: text.length > 0
+                            text: modelData.body || ""
+                            color: "#c8c093"
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 3
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.removePopup(modelData)
                     }
                 }
             }

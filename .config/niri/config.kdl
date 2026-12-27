@@ -264,7 +264,17 @@ window-rule {
 }
 
 window-rule {
-    match app-id=r#"^(vlc|mpv|parole|org\.xfce\.Parole|org\.gnome\.Totem|io\.github\.celluloid_player\.Celluloid|smplayer|org\.kde\.haruna|com\.github\.rafostar\.Clapper|org\.gnome\.Showtime)$"#
+    match app-id="^vlc$"
+
+    open-floating true
+    open-maximized false
+    open-fullscreen false
+    default-column-width { proportion 0.65; }
+    default-window-height { proportion 0.70; }
+}
+
+window-rule {
+    match app-id=r#"^(mpv|parole|org\.xfce\.Parole|org\.gnome\.Totem|io\.github\.celluloid_player\.Celluloid|smplayer|org\.kde\.haruna|com\.github\.rafostar\.Clapper|org\.gnome\.Showtime)$"#
 
     open-floating true
     open-maximized false
@@ -291,3 +301,4 @@ window-rule {
 
 spawn-at-startup "/home/ace-dev/.local/bin/swaybg-start"
 spawn-at-startup "quickshell" "-p" "/home/ace-dev/.config/quickshell/desktop-widgets"
+spawn-at-startup "quickshell" "-c" "ace-sidebar"
