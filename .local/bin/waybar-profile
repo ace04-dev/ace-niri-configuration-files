@@ -1,0 +1,19 @@
+#!/bin/bash
+
+PROFILE="$1"
+
+pkill -x waybar 2>/dev/null || true
+sleep 0.3
+
+case "$PROFILE" in
+    laptop)
+        waybar -c ~/.config/waybar/config-laptop.jsonc >/dev/null 2>&1 &
+        ;;
+    external)
+        waybar -c ~/.config/waybar/config-external.jsonc >/dev/null 2>&1 &
+        ;;
+    *)
+        echo "Usage: waybar-profile {laptop|external}"
+        exit 1
+        ;;
+esac

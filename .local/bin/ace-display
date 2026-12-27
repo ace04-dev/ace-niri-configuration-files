@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+output="${1:?Missing target monitor}"
+
+case "$output" in
+    LVDS-1|HDMI-A-1) ;;
+    *)
+        echo "Unknown monitor: $output" >&2
+        exit 1
+        ;;
+esac
+
+mkdir -p "$HOME/.cache"
+printf '%s' "$output" > "$HOME/.cache/ace-display-output"
+
+quickshell -c ace-display >/tmp/ace-display.log 2>&1 &

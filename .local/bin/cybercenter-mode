@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Window-level mode switcher for Normal Kitty vs. CyberCenter Dashboard on Niri."""
+
+import json
+import os
+import subprocess
+import sys
+
+KITTY_BIN = "/home/ace-dev/.local/kitty.app/bin/kitty"
+CYBER_BIN = "/home/ace-dev/.local/bin/cybercenter"
+CYBER_KITTY_CONF = "/home/ace-dev/.config/kitty/cybercenter.conf"
+CYBER_APP_ID = "cybercenter-dashboard"
+NORMAL_APP_ID = "kitty"
+
+
+def niri_windows():
+    try:
+        out = subprocess.check_output(
+            ["niri", "msg", "--json", "windows"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        data = json.loads(out)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def focus_ts(win):
+    ts = win.get("focus_timestamp") or {}
+    return ts.get("secs", 0) * 1_000_000_000 + ts.get("nanos", 0)
+
+
+def find_cyber(windows):
+    wins = [w for w in windows if w.get("app_id") == CYBER_APP_ID]
+    wins.sort(key=focus_ts, reverse=True)
+    return wins
+
+
+def find_normal(windows):
+    wins = [w for w in windows if w.get("app_id") == NORMAL_APP_ID]
+    wins.sort(key=lambda w: (bool(w.get("is_focused")), focus_ts(w)), reverse=True)
+    return wins
+
+
+def niri_action(*args):
+    subprocess.run(
+        ["niri", "msg", "action", *args],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
+def spawn_detached(cmd, log_path=None):
+    shell_cmd = " ".join(subprocess.list2cmdline([c]) for c in cmd)
+    if log_path:
+        wrapped = (
+            f'echo "[$(date -Iseconds)] kitty_start" >> {log_path}; '
+            f'{shell_cmd} >> {log_path} 2>&1; '
+            f'echo "[$(date -Iseconds)] kitty_exit=$?" >> {log_path}'
+        )
+        subprocess.Popen(
+            ["sh", "-c", wrapped],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    else:
+        subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+
+
+def cmd_status(windows):
+    cyber = find_cyber(windows)
+    normal = find_normal(windows)
+    payload = {
+        "mode": "cybercenter" if cyber else "normal",
+        "cyber_open": bool(cyber),
+        "cyber_focused": any(bool(w.get("is_focused")) for w in cyber),
+        "cyber_id": cyber[0]["id"] if cyber else None,
+        "normal_count": len(normal),
+    }
+    print(json.dumps(payload))
+
+
+def cmd_open(windows, extra_args):
+    cyber = find_cyber(windows)
+    if cyber:
+        niri_action("focus-window", "--id", str(cyber[0]["id"]))
+        return
+    cyber_cmd = " ".join(["SSH_CONNECTION=local", CYBER_BIN, *extra_args])
+    wrapper = (
+        f'echo "[$(date -Iseconds)] starting: {cyber_cmd}" >> /tmp/cybercenter-run.log; '
+        f'{cyber_cmd} 2>>/tmp/cybercenter-run.log; '
+        f'rc=$?; echo "[$(date -Iseconds)] exited with rc=$rc" >> /tmp/cybercenter-run.log; '
+        f'if [ "$rc" -ne 0 ]; then echo "CyberCenter exited unexpectedly (code $rc). Log: /tmp/cybercenter-run.log"; read -r _; fi'
+    )
+    cmd = [
+        KITTY_BIN,
+        "--class",
+        CYBER_APP_ID,
+        "--title",
+        "CYBERCENTER // CONTROL WALL",
+        "--config",
+        CYBER_KITTY_CONF,
+        "-e",
+        "sh",
+        "-c",
+        wrapper,
+    ]
+    spawn_detached(cmd, "/tmp/kitty-cybercenter.log")
+
+
+def cmd_close(windows):
+    for w in find_cyber(windows):
+        niri_action("close-window", "--id", str(w["id"]))
+
+
+def cmd_normal(windows):
+    cmd_close(windows)
+    normal = find_normal(windows)
+    if normal:
+        niri_action("focus-window", "--id", str(normal[0]["id"]))
+    else:
+        spawn_detached([KITTY_BIN])
+
+
+def cmd_toggle(windows, extra_args):
+    cyber = find_cyber(windows)
+    if cyber and any(bool(w.get("is_focused")) for w in cyber):
+        cmd_normal(windows)
+    else:
+        cmd_open(windows, extra_args)
+
+
+def main():
+    args = sys.argv[1:]
+    action = args[0] if args else "toggle"
+    extra = [a for a in args[1:] if a in ("--demo", "--live")]
+    windows = niri_windows()
+
+    if action == "status":
+        cmd_status(windows)
+    elif action == "open":
+        cmd_open(windows, extra)
+    elif action == "close":
+        cmd_close(windows)
+    elif action == "normal":
+        cmd_normal(windows)
+    elif action == "toggle":
+        cmd_toggle(windows, extra)
+    else:
+        print(
+            "Usage: cybercenter-mode {status|open|normal|close|toggle} [--demo|--live]",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

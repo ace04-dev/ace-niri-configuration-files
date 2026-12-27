@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+import json
+import subprocess
+
+last_focus = None
+last_workspace = None
+
+def close_sidebar():
+    subprocess.run(
+        ["quickshell", "-c", "ace-sidebar",
+         "ipc", "call", "aceSidebar", "close"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL
+    )
+
+stream = subprocess.Popen(
+    ["niri", "msg", "--json", "event-stream"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.DEVNULL,
+    text=True,
+    bufsize=1
+)
+
+for line in stream.stdout:
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError:
+        continue
+
+    if "WindowsChanged" in event:
+        windows = event["WindowsChanged"]["windows"]
+        last_focus = next(
+            (w["id"] for w in windows if w["is_focused"]),
+            None
+        )
+
+    elif "WorkspacesChanged" in event:
+        workspaces = event["WorkspacesChanged"]["workspaces"]
+        last_workspace = next(
+            (w["id"] for w in workspaces if w["is_focused"]),
+            None
+        )
+
+    elif "WindowFocusChanged" in event:
+        focused = event["WindowFocusChanged"]["id"]
+
+        # Ignore null: layer-shell panels can temporarily cause this.
+        if focused is not None:
+            if last_focus is not None and focused != last_focus:
+                close_sidebar()
+            last_focus = focused
+
+    elif "WorkspaceActivated" in event:
+        workspace = event["WorkspaceActivated"]
+
+        if workspace.get("focused"):
+            new_workspace = workspace["id"]
+
+            if last_workspace is not None and new_workspace != last_workspace:
+                close_sidebar()
+
+            last_workspace = new_workspace

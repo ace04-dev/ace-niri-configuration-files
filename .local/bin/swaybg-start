@@ -1,0 +1,19 @@
+#!/bin/sh
+
+STATE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/swaybg-wallpaper"
+DEFAULT_WALLPAPER="$HOME/Pictures/car-1.png"
+
+if [ -n "$1" ] && [ -f "$1" ]; then
+    WALLPAPER="$(realpath "$1" 2>/dev/null || printf '%s' "$1")"
+    mkdir -p "$(dirname "$STATE_FILE")"
+    printf '%s\n' "$WALLPAPER" > "$STATE_FILE"
+elif [ -f "$STATE_FILE" ]; then
+    WALLPAPER="$(cat "$STATE_FILE")"
+fi
+
+if [ -z "$WALLPAPER" ] || [ ! -f "$WALLPAPER" ]; then
+    WALLPAPER="$DEFAULT_WALLPAPER"
+fi
+
+pkill -x swaybg 2>/dev/null || true
+nohup swaybg -i "$WALLPAPER" -m fill </dev/null >/dev/null 2>&1 &

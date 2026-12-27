@@ -1,0 +1,293 @@
+prefer-no-csd
+
+output "Hikom Co., Ltd. HIKVISION     APWB2HA025300" {
+    mode "1920x1080@60"
+    position x=0 y=0
+}
+
+output "LG Display 0x02CB Unknown" {
+    mode "1366x768@59.636"
+    position x=277 y=1080
+}
+
+spawn-at-startup "pipewire"
+spawn-at-startup "wireplumber"
+spawn-at-startup "pipewire-pulse"
+//spawn-at-startup "gammastep" "-O" "4000"
+spawn-at-startup "/home/ace-dev/.local/bin/niri-sidebar" "listen"
+spawn-at-startup "/home/ace-dev/.local/bin/niri-float-cascade" "--listen"
+
+
+spawn-at-startup "/home/ace-dev/.local/bin/display-profile-auto"
+
+input {
+    keyboard {
+        numlock
+    }
+
+    touchpad {
+        tap
+        natural-scroll
+    }
+}
+
+layout {
+    gaps 8
+    center-focused-column "never"
+
+    preset-column-widths {
+        proportion 0.5
+        proportion 1.0
+    }
+
+    default-column-width { proportion 0.5; }
+
+    focus-ring {
+        off
+    }
+
+    border {
+        width 2
+        active-color "#76946a"
+        inactive-color "#1b1e1c"
+    }
+}
+
+animations {
+    window-movement {
+        spring damping-ratio=1.0 stiffness=500 epsilon=0.0001
+    }
+
+    window-resize {
+        spring damping-ratio=1.0 stiffness=500 epsilon=0.0001
+    }
+}
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
+
+binds {
+
+    Mod+T { spawn "/home/ace-dev/.local/kitty.app/bin/kitty"; }
+    Mod+Shift+T { spawn "/home/ace-dev/.local/bin/cybercenter-mode" "toggle"; }
+    Ctrl+Shift+T { spawn "/home/ace-dev/.local/bin/cybercenter-mode" "toggle"; }
+    Mod+Space { spawn "fuzzel"; }
+    Mod+B { spawn "firefox"; }
+    Mod+E { spawn "thunar"; }
+    Mod+N { spawn "chromium"; }
+    Mod+C { spawn "/home/ace-dev/.local/bin/code"; }
+
+    Mod+Q repeat=false { close-window; }
+
+    Mod+F { maximize-column; }
+    Mod+Shift+F { fullscreen-window; }
+
+    Mod+A {
+        spawn "/home/ace-dev/.local/bin/niri-smart-toggle.sh"
+    }
+
+    Mod+Left { focus-column-left; }
+    Mod+Right { focus-column-right; }
+    Mod+Semicolon { focus-window-up; }
+    Mod+Apostrophe { focus-window-down; }
+
+    Mod+H { focus-column-left; }
+    Mod+J { focus-window-down; }
+    Mod+K { focus-window-up; }
+
+    Mod+BracketLeft { consume-or-expel-window-left; }
+    Mod+BracketRight { consume-or-expel-window-right; }
+
+    Mod+Minus { set-column-width "-10%"; }
+    Mod+Equal { set-column-width "+10%"; }
+
+    Mod+Ctrl+Left { set-column-width "-10%"; }
+    Mod+Ctrl+Right { set-column-width "+10%"; }
+
+    Mod+Shift+Left { move-column-left; }
+    Mod+Shift+Right { move-column-right; }
+    Mod+Shift+Up { focus-monitor-up; }
+    Mod+Shift+Down { focus-monitor-down; }
+
+    Mod+Ctrl+Up { focus-window-up; }
+    Mod+Ctrl+Down { focus-window-down; }
+
+    Mod+O repeat=false { toggle-overview; }
+
+    Print { screenshot; }
+
+    Mod+1 { focus-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+
+    Mod+Up { focus-workspace-up; }
+    Mod+Down { focus-workspace-down; }
+
+    Mod+Shift+1 { move-column-to-workspace 1; }
+    Mod+Shift+2 { move-column-to-workspace 2; }
+    Mod+Shift+3 { move-column-to-workspace 3; }
+    Mod+Shift+4 { move-column-to-workspace 4; }
+    Mod+Shift+5 { move-column-to-workspace 5; }
+
+    Mod+Page_Down { focus-monitor-down; }
+    Mod+Page_Up { focus-monitor-up; }
+
+    Mod+Shift+Page_Up { switch-preset-column-width; }
+    Mod+Shift+Page_Down { toggle-window-floating; }
+
+    Mod+Shift+L { quit; }
+
+    Mod+L { quit; }
+
+    XF86AudioRaiseVolume allow-when-locked=true {
+        spawn "/home/ace-dev/.local/bin/ace-osd" "volume" "up"
+    }
+
+    XF86AudioLowerVolume allow-when-locked=true {
+        spawn "/home/ace-dev/.local/bin/ace-osd" "volume" "down"
+    }
+
+    XF86AudioMute allow-when-locked=true {
+        spawn "/home/ace-dev/.local/bin/ace-osd" "volume" "mute"
+    }
+
+    XF86MonBrightnessUp {
+        spawn "/home/ace-dev/.local/bin/ace-osd" "brightness" "up"
+    }
+
+    XF86MonBrightnessDown {
+        spawn "/home/ace-dev/.local/bin/ace-osd" "brightness" "down"
+    }
+
+    Mod+Shift+Slash { show-hotkey-overlay; }
+
+    Mod+S { spawn-sh "~/.local/bin/ace-sidebar-toggle"; }
+    Mod+Shift+G { spawn "/home/ace-dev/.local/bin/edgepad-toggle"; }
+
+}
+
+window-rule {
+    match app-id="yad"
+    open-floating true
+}
+
+window-rule {
+    match app-id="nm-connection-editor"
+    open-floating true
+}
+
+window-rule {
+    match app-id="pavucontrol"
+    open-floating true
+}
+
+window-rule {
+    geometry-corner-radius 12
+    clip-to-geometry true
+}
+
+window-rule {
+    match title="^Wi-Fi$"
+
+    open-floating true
+
+    default-column-width { fixed 430; }
+    default-window-height { fixed 520; }
+
+    opacity 0.94
+
+    geometry-corner-radius 16
+    clip-to-geometry true
+
+    background-effect {
+        blur true
+        xray false
+        saturation 1.0
+        noise 0.02
+    }
+
+    shadow {
+        on
+        softness 30
+        spread 4
+        offset x=0 y=6
+        draw-behind-window true
+        color "#00000070"
+    }
+
+    focus-ring {
+        on
+        width 1
+        active-color "#76946a"
+        inactive-color "#54546d"
+    }
+
+    border {
+        off
+    }
+}
+
+
+window-rule {
+    match app-id="^kitty$"
+
+    open-floating true
+    default-column-width { proportion 0.65; }
+    default-window-height { proportion 0.70; }
+}
+
+window-rule {
+    match app-id="^xdg-desktop-portal-gtk$"
+
+    open-floating true
+    default-column-width { proportion 0.65; }
+    default-window-height { proportion 0.70; }
+}
+
+window-rule {
+    match app-id="^cybercenter-dashboard$"
+
+    open-floating false
+    open-maximized true
+
+    focus-ring {
+        on
+        width 1
+        active-color "#00e5a0"
+        inactive-color "#0f3a2e"
+    }
+}
+
+window-rule {
+    match app-id=r#"^(vlc|mpv|parole|org\.xfce\.Parole|org\.gnome\.Totem|io\.github\.celluloid_player\.Celluloid|smplayer|org\.kde\.haruna|com\.github\.rafostar\.Clapper|org\.gnome\.Showtime)$"#
+
+    open-floating true
+    open-maximized false
+    open-fullscreen false
+}
+
+window-rule {
+    match app-id=r#"^[Tt]hunar$"# title=r#"^(Rename|Bulk Rename)"#
+
+    open-floating true
+}
+
+window-rule {
+    match app-id="steam" title=r#"^notificationtoasts_\d+_desktop$"#
+
+    open-floating true
+    default-floating-position x=16 y=16 relative-to="bottom-right"
+    open-focused false
+}
+
+
+// spawn-at-startup "waybar"
+// spawn-at-startup "swaybg" "-i" "/home/ace-dev/Pictures/peakpx(5).jpg" "-m" "fill"
+
+spawn-at-startup "/home/ace-dev/.local/bin/swaybg-start"
+spawn-at-startup "quickshell" "-p" "/home/ace-dev/.config/quickshell/desktop-widgets"

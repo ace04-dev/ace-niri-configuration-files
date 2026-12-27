@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+EDGEPAD_BIN="/home/ace-dev/.local/bin/edgepad"
+EDGEPAD_CFG="/home/ace-dev/.config/edgepad/edgepad.toml"
+LOG_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+
+notify() {
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -a "edgepad" -t 1800 "Edge Gestures" "$1" || true
+    fi
+}
+
+if pgrep -x edgepad >/dev/null 2>&1; then
+    pkill -TERM -x edgepad || true
+    for _ in $(seq 1 20); do
+        pgrep -x edgepad >/dev/null 2>&1 || break
+        sleep 0.05
+    done
+    pkill -TERM -f "quickshell -c edge-switcher" >/dev/null 2>&1 || true
+    pkill -RTMIN+8 waybar 2>/dev/null || true
+    notify "OFF (normal touchpad restored)"
+    exit 0
+fi
+
+if [ ! -r /dev/input/event3 ] || [ ! -w /dev/uinput ]; then
+    notify "Permission denied on input/uinput — log out and back in to activate the input group"
+    exit 1
+fi
+
+if ! pgrep -f "quickshell -c edge-switcher" >/dev/null 2>&1; then
+    nohup quickshell -c edge-switcher >"${LOG_DIR}/edge-switcher.log" 2>&1 </dev/null &
+fi
+
+nohup "$EDGEPAD_BIN" daemon --config "$EDGEPAD_CFG" >"${LOG_DIR}/edgepad.log" 2>&1 </dev/null &
+sleep 0.1
+pkill -RTMIN+8 waybar 2>/dev/null || true
+notify "ON (Bottom: Switcher | Left: Vol | Right: Bright)"

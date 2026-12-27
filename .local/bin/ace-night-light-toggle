@@ -1,0 +1,23 @@
+#!/bin/sh
+
+CONFIG="$HOME/.config/gammastep-laptop.ini"
+PIDFILE="${XDG_RUNTIME_DIR:-/tmp}/ace-night-light.pid"
+
+if [ "$1" = "--status" ]; then
+    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+        echo on
+    else
+        echo off
+    fi
+    exit 0
+fi
+
+if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+    kill "$(cat "$PIDFILE")"
+    rm -f "$PIDFILE"
+    echo off
+else
+    gammastep -c "$CONFIG" -O 4500 >/dev/null 2>&1 &
+    echo $! > "$PIDFILE"
+    echo on
+fi

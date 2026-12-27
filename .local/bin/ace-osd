@@ -1,0 +1,57 @@
+#!/bin/sh
+
+KIND="$1"
+ACTION="$2"
+STEP="$3"
+
+case "$KIND:$ACTION" in
+    volume:up)
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ "${STEP:-0.05}+" -l 1.0
+        ;;
+    volume:down)
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ "${STEP:-0.05}-"
+        ;;
+    volume:mute)
+        wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+        ;;
+    brightness:up)
+        brightnessctl -d intel_backlight set "${STEP:-10%}+" >/dev/null
+        ;;
+    brightness:down)
+        brightnessctl -d intel_backlight set "${STEP:-10%}-" >/dev/null
+        ;;
+    *)
+        echo "Usage: ace-osd {volume {up|down|mute}|brightness {up|down}} [step]"
+        exit 1
+        ;;
+esac
+
+if [ "$KIND" = "volume" ]; then
+    vol_line="$(wpctl get-volume @DEFAULT_AUDIO_SINK@)"
+    value="$(printf '%s\n' "$vol_line" | awk '{ printf "%d", ($2 * 100) + 0.5 }')"
+    case "$vol_line" in
+        *MUTED*) muted="true" ;;
+        *) muted="false" ;;
+    esac
+else
+    value="$(brightnessctl -d intel_backlight -m | awk -F',' '{ gsub(/%/, "", $4); print $4 }')"
+    muted="false"
+fi
+
+output="$(niri msg focused-output | sed -n '1s/^.*(\([^)]*\)).*$/\1/p')"
+[ -z "$output" ] && exit 0
+
+if quickshell -c ace-sidebar ipc call aceSidebar showOsd "$output" "$KIND" "$value" "$muted" >/dev/null 2>&1; then
+    exit 0
+fi
+
+quickshell -c ace-sidebar >/tmp/ace-sidebar.log 2>&1 &
+
+i=0
+while [ "$i" -lt 30 ]; do
+    if quickshell -c ace-sidebar ipc call aceSidebar showOsd "$output" "$KIND" "$value" "$muted" >/dev/null 2>&1; then
+        exit 0
+    fi
+    sleep 0.1
+    i=$((i + 1))
+done

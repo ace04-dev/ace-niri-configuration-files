@@ -1,0 +1,204 @@
+#!/bin/bash
+
+IFACE="wlp3s0"
+
+fuzzel_menu() {
+    fuzzel --dmenu \
+        --width=55 \
+        --lines=12 \
+        --minimal-lines \
+        --prompt="$1" \
+        --no-icons
+}
+
+notify() {
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send "Wi-Fi" "$1"
+    fi
+}
+
+wifi_enabled() {
+    [ "$(nmcli radio wifi)" = "enabled" ]
+}
+
+scan_wifi() {
+    nmcli device wifi rescan ifname "$IFACE" >/dev/null 2>&1
+}
+
+get_networks() {
+    nmcli -t --escape no -f IN-USE,SSID,SECURITY device wifi list ifname "$IFACE" 2>/dev/null |
+    awk -F: '
+        $2 != "" && $2 != "--" {
+            key=$2
+            if (!seen[key]++) {
+                printf "%s\t%s\t%s\n", $1, $2, $3
+            }
+        }
+    '
+}
+
+get_connection() {
+    nmcli -t -g GENERAL.CONNECTION device show "$IFACE" 2>/dev/null
+}
+
+disconnect_wifi() {
+    nmcli device disconnect "$IFACE" >/dev/null 2>&1
+    notify "Disconnected"
+}
+
+connect_open() {
+    local ssid="$1"
+
+    if nmcli connection show "$ssid" >/dev/null 2>&1; then
+        nmcli connection up "$ssid" >/dev/null 2>&1
+    else
+        nmcli device wifi connect "$ssid" ifname "$IFACE" >/dev/null 2>&1
+    fi
+
+    if [ $? -eq 0 ]; then
+        notify "Connected to $ssid"
+    else
+        notify "Failed to connect to $ssid"
+    fi
+}
+
+connect_secured() {
+    local ssid="$1"
+    local password
+
+    password=$(printf '' | fuzzel --dmenu \
+        --password \
+        --width=45 \
+        --lines=1 \
+        --prompt="Password: " \
+        --placeholder="$ssid" \
+        --no-icons)
+
+    [ $? -ne 0 ] && return
+
+    [ -z "$password" ] && return
+
+    if nmcli connection show "$ssid" >/dev/null 2>&1; then
+        nmcli connection modify "$ssid" wifi-sec.psk "$password" >/dev/null 2>&1
+        nmcli connection up "$ssid" ifname "$IFACE" >/dev/null 2>&1
+    else
+        nmcli device wifi connect "$ssid" password "$password" ifname "$IFACE" >/dev/null 2>&1
+    fi
+
+    if [ $? -eq 0 ]; then
+        notify "Connected to $ssid"
+    else
+        notify "Failed to connect to $ssid"
+    fi
+}
+
+network_action() {
+    local ssid="$1"
+    local security="$2"
+    local current
+
+    current="$(get_connection)"
+
+    if [ "$current" = "$ssid" ]; then
+        action=$(printf '%s\n' "Disconnect" "Back" | fuzzel_menu "$ssid")
+        case "$action" in
+            Disconnect)
+                disconnect_wifi
+                ;;
+        esac
+        return
+    fi
+
+    if [ -n "$security" ] && [ "$security" != "--" ]; then
+        action=$(printf '%s\n' "Connect" "Back" | fuzzel_menu "$ssid")
+        case "$action" in
+            Connect)
+                connect_secured "$ssid"
+                ;;
+        esac
+    else
+        action=$(printf '%s\n' "Connect" "Back" | fuzzel_menu "$ssid")
+        case "$action" in
+            Connect)
+                connect_open "$ssid"
+                ;;
+        esac
+    fi
+}
+
+main_menu() {
+    while true; do
+        if ! wifi_enabled; then
+            choice=$(printf '%s\n' "Wi-Fi OFF" "Turn Wi-Fi ON" "Exit" |
+                fuzzel_menu "Wi-Fi")
+
+            case "$choice" in
+                "Turn Wi-Fi ON")
+                    nmcli radio wifi on
+                    sleep 1
+                    scan_wifi
+                    ;;
+                *)
+                    exit 0
+                    ;;
+            esac
+
+            continue
+        fi
+
+        scan_wifi
+
+        networks="$(get_networks)"
+        current="$(get_connection)"
+
+        menu=""
+
+        while IFS=$'\t' read -r active ssid security; do
+            [ -z "$ssid" ] && continue
+
+            if [ "$ssid" = "$current" ]; then
+                menu+="● $ssid"$'\t'"$ssid"$'\t'"$security"$'\n'
+            else
+                menu+="○ $ssid"$'\t'"$ssid"$'\t'"$security"$'\n'
+            fi
+        done <<< "$networks"
+
+        menu+="────────────────────────────────"$'\t'"__separator__"$'\t'""
+        menu+="↻ Scan Wi-Fi"$'\t'"__scan__"$'\t'""
+        menu+="⏻ Turn Wi-Fi OFF"$'\t'"__off__"$'\t'""
+        menu+="✕ Close"$'\t'"__exit__"$'\t'""
+
+        choice=$(printf '%s' "$menu" |
+            fuzzel --dmenu \
+                --width=60 \
+                --lines=15 \
+                --minimal-lines \
+                --prompt="Wi-Fi: " \
+                --no-icons \
+                --with-nth=1 \
+                --accept-nth=2)
+
+        [ $? -ne 0 ] && exit 0
+
+        case "$choice" in
+            __separator__)
+                ;;
+            __scan__)
+                scan_wifi
+                ;;
+            __off__)
+                nmcli radio wifi off
+                notify "Wi-Fi disabled"
+                ;;
+            __exit__)
+                exit 0
+                ;;
+            *)
+                IFS=$'\t' read -r ssid security <<< "$choice"
+                [ -n "$ssid" ] && network_action "$ssid" "$security"
+                ;;
+        esac
+    done
+}
+
+main_menu

@@ -1,0 +1,158 @@
+/* Kanagawa Sage & Charcoal Black — Separated Pill Waybar */
+@define-color bg        rgba(20, 22, 21, 0.94);
+@define-color surface   #1b1e1c;
+@define-color border    rgba(118, 148, 106, 0.38);
+@define-color border_subtle rgba(42, 47, 44, 0.9);
+@define-color fg        #dcd7ba;
+@define-color fg_dim    #8e9588;
+@define-color green     #76946a;
+@define-color sage      #98bb6c;
+@define-color sel_bg    #222b23;
+@define-color warn      #dca561;
+@define-color crit      #c34043;
+
+* {
+  border: 0;
+  border-radius: 0;
+  min-height: 0;
+  font-family: 'JetBrainsMono Nerd Font';
+  font-size: 10px;
+}
+
+#waybar {
+  background: transparent;
+  color: @fg;
+}
+
+.modules-left {
+  margin-left: 6px;
+}
+
+.modules-right {
+  margin-right: 6px;
+}
+
+/* Separated Workspaces Pill */
+#workspaces {
+  background: @bg;
+  border: 1px solid @border_subtle;
+  border-radius: 6px;
+  margin: 0 3px;
+  padding: 3px;
+  min-height: 22px;
+}
+
+#workspaces button {
+  all: initial;
+  font-family: 'JetBrainsMono Nerd Font';
+  font-size: 10px;
+  padding: 2px 9px;
+  margin: 0 1px;
+  min-height: 18px;
+  border-radius: 4px;
+  color: @fg_dim;
+  background: transparent;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+#workspaces button.empty {
+  color: alpha(@fg_dim, 0.45);
+}
+
+#workspaces button.active,
+#workspaces button.empty.active {
+  background: @green;
+  color: #141615;
+  font-weight: bold;
+}
+
+#workspaces button:hover {
+  background: @sel_bg;
+  color: @sage;
+}
+
+#workspaces button.active:hover {
+  background: @sage;
+  color: #141615;
+}
+
+/* Separated Module Pills */
+#clock,
+#mpris,
+#tray,
+#custom-edgepad,
+#backlight,
+#network,
+#pulseaudio,
+#custom-power {
+  background-color: @bg;
+  color: @fg;
+  border: 1px solid @border_subtle;
+  border-radius: 6px;
+  padding: 4px 11px;
+  margin: 0 3px;
+  min-height: 20px;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+#clock {
+  padding: 4px 15px;
+  border-color: @border;
+}
+
+#mpris.empty {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+#mpris {
+  color: @sage;
+}
+
+#network.disconnected {
+  color: @fg_dim;
+}
+
+#pulseaudio.muted {
+  color: @fg_dim;
+}
+
+#custom-edgepad.inactive {
+  color: alpha(@fg_dim, 0.55);
+}
+
+#custom-edgepad.active {
+  color: @sage;
+  border-color: @green;
+  background-color: @sel_bg;
+}
+
+#custom-power {
+  color: @sage;
+  padding: 0 10px;
+}
+
+#clock:hover,
+#mpris:hover,
+#custom-edgepad:hover,
+#backlight:hover,
+#network:hover,
+#pulseaudio:hover,
+#custom-power:hover {
+  background-color: @sel_bg;
+  border-color: @green;
+  color: @sage;
+}
+
+tooltip {
+  background: #141615;
+  color: @fg;
+  border: 1px solid @green;
+  border-radius: 6px;
+}
+
+tooltip label {
+  color: @fg;
+}

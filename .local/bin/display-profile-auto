@@ -1,0 +1,9 @@
+#!/bin/bash
+
+HDMI_STATUS="/sys/class/drm/card*-HDMI-A-1/status"
+
+if grep -q "^connected$" $HDMI_STATUS 2>/dev/null; then
+    ~/.local/bin/project_3
+else
+    ~/.local/bin/project_1
+fi
