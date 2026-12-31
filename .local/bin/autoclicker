@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/autoclicker.pid"
+INTERVAL="${2:-0.05}"
+BUTTON="${3:-left}"
+
+notify() {
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -t 1500 "Auto-Clicker" "$1" || true
+    fi
+}
+
+is_running() {
+    [[ -f "$PID_FILE" ]] || return 1
+    local pid
+    pid=$(<"$PID_FILE")
+    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
+}
+
+start_clicker() {
+    if ! command -v dotool >/dev/null 2>&1; then
+        notify "dotool is not installed. Run: sudo xbps-install -Sy dotool"
+        echo "Error: dotool is not installed." >&2
+        exit 1
+    fi
+
+    if is_running; then
+        return 0
+    fi
+
+    (
+        while true; do
+            printf 'click %s\n' "$BUTTON"
+            sleep "$INTERVAL"
+        done | dotool
+    ) >/dev/null 2>&1 &
+
+    echo $! > "$PID_FILE"
+    notify "ON (${BUTTON}, every ${INTERVAL}s)"
+}
+
+stop_clicker() {
+    if is_running; then
+        local pid
+        pid=$(<"$PID_FILE")
+        pkill -P "$pid" 2>/dev/null || true
+        kill "$pid" 2>/dev/null || true
+    fi
+    rm -f "$PID_FILE"
+    notify "OFF"
+}
+
+case "${1:-toggle}" in
+    toggle)
+        if is_running; then
+            stop_clicker
+        else
+            start_clicker
+        fi
+        ;;
+    start)
+        start_clicker
+        ;;
+    stop)
+        stop_clicker
+        ;;
+    status)
+        if is_running; then
+            echo "running (pid $(<"$PID_FILE"))"
+        else
+            echo "stopped"
+        fi
+        ;;
+    *)
+        echo "Usage: $0 [toggle|start|stop|status] [interval_sec] [left|right|middle]" >&2
+        exit 1
+        ;;
+esac

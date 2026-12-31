@@ -83,7 +83,10 @@ Scope {
             displayLauncher.running = true
             isOpen = false
             break
-        case "swaybg": swaybgProcess.running = true; break
+        case "colorpicker":
+            isOpen = false
+            colorPickerProcess.running = true
+            break
         case "night": nightLightToggle.running = true; break
         case "dnd":
             dndEnabled = !dndEnabled
@@ -251,8 +254,8 @@ Scope {
     }
 
     Process {
-        id: swaybgProcess
-        command: ["/home/ace-dev/.local/bin/swaybg-start"]
+        id: colorPickerProcess
+        command: ["/home/ace-dev/.local/bin/ace-color-picker"]
     }
 
     Process {
@@ -1032,7 +1035,7 @@ Scope {
                                         model: [
                                             { label: "Wi-Fi", symbol: "⌁", action: "wifi" },
                                             { label: "Display", symbol: "▣", action: "display" },
-                                            { label: "SwayBG", symbol: "◈", action: "swaybg" },
+                                            { label: "Color Picker", symbol: "󰈊", action: "colorpicker" },
                                             { label: "Night Light", symbol: "☾", action: "night" },
                                             { label: "Do Not Disturb", symbol: "󰂛", action: "dnd" },
                                             { label: "Power", symbol: "⏻", action: "power" }

@@ -73,6 +73,7 @@ binds {
 
     Mod+T { spawn "/home/ace-dev/.local/kitty.app/bin/kitty"; }
     Mod+Shift+T { spawn "/home/ace-dev/.local/bin/cybercenter-mode" "toggle"; }
+    Mod+F8 repeat=false { spawn "/home/ace-dev/.local/bin/autoclicker" "toggle"; }
     Ctrl+Shift+T { spawn "/home/ace-dev/.local/bin/cybercenter-mode" "toggle"; }
     Mod+Space { spawn "fuzzel"; }
     Mod+B { spawn "firefox"; }

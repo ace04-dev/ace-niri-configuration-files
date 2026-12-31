@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Pick a screen pixel color via niri and copy its hex value to the clipboard."""
+
+import json
+import subprocess
+import sys
+import time
+
+
+def clamp_byte(value: float) -> int:
+    return max(0, min(255, round(value * 255)))
+
+
+def main() -> int:
+    # Wait briefly so the sidebar finishes closing before picking a pixel.
+    time.sleep(0.18)
+
+    result = subprocess.run(
+        ["niri", "msg", "--json", "pick-color"],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        return 0
+
+    raw = result.stdout.strip()
+    if not raw or raw == "null":
+        return 0
+
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return 1
+
+    if not isinstance(data, dict) or "rgb" not in data:
+        return 0
+
+    rgb = data["rgb"]
+    if not isinstance(rgb, list) or len(rgb) != 3:
+        return 1
+
+    r, g, b = (clamp_byte(float(c)) for c in rgb)
+    hex_color = f"#{r:02x}{g:02x}{b:02x}"
+
+    # Detach stdio so wl-copy's background clipboard daemon does not hold pipes open.
+    subprocess.run(
+        ["wl-copy", "--trim-newline", hex_color],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        check=True,
+    )
+
+    subprocess.run(
+        ["notify-send", "-a", "Color Picker", "Color Picked", f"{hex_color} copied to clipboard"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -23,7 +23,7 @@ PROMPT='%F{green} %F{white}%n@%m %F{cyan}%1~%F{white} $ %f'
 export PATH="$HOME/.local/bin:$PATH"
 
 
-alias clock='tty-clock -c -s -b -C 5'
+alias clock='tty-clock -c -s -b -C 2'
 export PATH="$HOME/.local/bin:$PATH"
 
 # yt-dlp shortcuts

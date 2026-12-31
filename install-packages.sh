@@ -28,6 +28,7 @@ PACKAGES=(
     python3
     python3-gobject
     python3-dbus
+    dotool
 
     # Audio, brightness & media
     pipewire

@@ -11,9 +11,11 @@ import fcntl
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
+import traceback
 
 # ============================================================
 # CONFIG
@@ -39,6 +41,16 @@ STEAM_TOAST_RE = re.compile(r"^notificationtoasts_\d+_desktop$")
 RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
 CACHE_PATH = os.path.join(RUNTIME_DIR, "niri-float-cascade-centers.json")
 LOCK_PATH = os.path.join(RUNTIME_DIR, "niri-float-cascade-listen.lock")
+LOG_PATH = os.path.join(RUNTIME_DIR, "niri-float-cascade.log")
+
+
+def log_err(msg):
+    try:
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            ts = time.strftime("%Y-%m-%d %H:%M:%S")
+            f.write(f"[{ts}] {msg}\n")
+    except OSError:
+        pass
 
 
 # ============================================================
@@ -254,63 +266,102 @@ def listen():
         # Another listener instance is already running
         return 0
 
-    seen_ids = set()
-    floating_by_id = {}
-    initialized = False
+    stop = False
 
-    stream = subprocess.Popen(
-        ["niri", "msg", "--json", "event-stream"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-        bufsize=1,
-    )
+    def handle_signal(_signum, _frame):
+        nonlocal stop
+        stop = True
+
+    signal.signal(signal.SIGTERM, handle_signal)
+    signal.signal(signal.SIGINT, handle_signal)
 
     try:
-        for line in stream.stdout:
+        while not stop:
+            seen_ids = set()
+            floating_by_id = {}
+            initialized = False
+
             try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
+                stream = subprocess.Popen(
+                    ["niri", "msg", "--json", "event-stream"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    bufsize=1,
+                )
+            except OSError as exc:
+                log_err(f"failed to start event-stream: {exc}")
+                time.sleep(1.0)
                 continue
 
-            if "WindowsChanged" in event:
-                seen_ids.clear()
-                floating_by_id.clear()
-                for w in event["WindowsChanged"].get("windows", []):
-                    wid = w.get("id")
-                    if wid is not None:
-                        seen_ids.add(wid)
-                        if w.get("is_floating") and not is_excluded(w):
-                            floating_by_id[wid] = w.get("workspace_id")
-                initialized = True
+            try:
+                for line in stream.stdout:
+                    if stop:
+                        break
+                    try:
+                        event = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(event, dict):
+                        continue
 
-            elif "WindowOpenedOrChanged" in event:
-                w = event["WindowOpenedOrChanged"].get("window") or {}
-                wid = w.get("id")
-                if wid is not None:
-                    is_new = initialized and (wid not in seen_ids)
-                    seen_ids.add(wid)
-                    if w.get("is_floating") and not is_excluded(w):
-                        ws_id = w.get("workspace_id")
-                        floating_by_id[wid] = ws_id
-                        if is_new:
-                            time.sleep(0.08)
-                            cascade(
-                                anchor_focused=bool(w.get("is_focused")),
-                                target_ws_id=ws_id,
-                            )
-                    else:
-                        floating_by_id.pop(wid, None)
+                    try:
+                        if "WindowsChanged" in event:
+                            seen_ids.clear()
+                            floating_by_id.clear()
+                            for w in event["WindowsChanged"].get("windows", []):
+                                wid = w.get("id")
+                                if wid is not None:
+                                    seen_ids.add(wid)
+                                    if w.get("is_floating") and not is_excluded(w):
+                                        floating_by_id[wid] = w.get("workspace_id")
+                            initialized = True
 
-            elif "WindowClosed" in event:
-                wid = event["WindowClosed"].get("id")
-                seen_ids.discard(wid)
-                if wid in floating_by_id:
-                    ws_id = floating_by_id.pop(wid)
-                    time.sleep(0.03)
-                    cascade(target_ws_id=ws_id)
+                        elif "WindowOpenedOrChanged" in event:
+                            w = event["WindowOpenedOrChanged"].get("window") or {}
+                            wid = w.get("id")
+                            if wid is not None:
+                                is_new = initialized and (wid not in seen_ids)
+                                seen_ids.add(wid)
+                                if w.get("is_floating") and not is_excluded(w):
+                                    ws_id = w.get("workspace_id")
+                                    floating_by_id[wid] = ws_id
+                                    if is_new:
+                                        time.sleep(0.10)
+                                        cascade(
+                                            anchor_focused=False,
+                                            target_ws_id=ws_id,
+                                        )
+                                else:
+                                    floating_by_id.pop(wid, None)
+
+                        elif "WindowClosed" in event:
+                            wid = event["WindowClosed"].get("id")
+                            seen_ids.discard(wid)
+                            if wid in floating_by_id:
+                                ws_id = floating_by_id.pop(wid)
+                                time.sleep(0.03)
+                                cascade(target_ws_id=ws_id)
+                    except Exception:
+                        log_err("error handling event:\n" + traceback.format_exc())
+            finally:
+                try:
+                    stream.terminate()
+                    stream.wait(timeout=1.0)
+                except Exception:
+                    try:
+                        stream.kill()
+                    except Exception:
+                        pass
+
+            if not stop:
+                niri_sock = os.environ.get("NIRI_SOCKET")
+                if niri_sock and not os.path.exists(niri_sock):
+                    # Niri session ended
+                    break
+                log_err("event-stream closed unexpectedly; reconnecting in 1s")
+                time.sleep(1.0)
     finally:
-        stream.terminate()
         lock_file.close()
 
     return 0
